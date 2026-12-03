@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · 标签采集</title>
+<style>
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:16px;color:#222;max-width:480px;margin-left:auto;margin-right:auto}
+h1{font-size:20px;margin:24px 0 4px}
+.sub{color:#666;font-size:13px;margin-bottom:12px}
+label{display:block;font-size:14px;color:#555;margin:14px 0 4px}
+input{width:100%;box-sizing:border-box;padding:13px 12px;font-size:16px;border:1px solid #ccc;border-radius:10px}
+button{width:100%;padding:15px;font-size:17px;font-weight:bold;color:#fff;background:#1B6EF3;border:0;border-radius:10px;margin-top:18px}
+.err{background:#fdf0f0;border:1px solid #f0c0c0;padding:10px 12px;border-radius:8px;color:#a33;margin-top:12px}
+.err[hidden]{display:none}
+a{color:#06c}
+.hint{color:#888;font-size:13px;margin-top:14px;text-align:center}
+</style>
+</head>
+<body>
+<h1>登录</h1>
+<div class="sub">标签采集 · 清点 / 单条入库</div>
+<form id="login-form">
+<label>用户名</label>
+<input type="text" name="username" required autocomplete="username" placeholder="用户名" autofocus>
+<label>口令</label>
+<input type="password" name="password" required autocomplete="current-password" placeholder="口令">
+<button type="submit">登录</button>
+</form>
+<div class="err" id="err" hidden></div>
+<div class="hint">没有账号？<a href="/register.html">去注册</a></div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var next = params.get("next") || "/";
+  if (next.indexOf("/") !== 0) next = "/";
+  var form = document.getElementById("login-form");
+  var err = document.getElementById("err");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    err.hidden = true;
+    var fd = new FormData(form);
+    fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: fd.get("username"), password: fd.get("password") }),
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
+    .then(function (x) {
+      if (!x.j.ok) { err.textContent = x.j.error || "登录失败"; err.hidden = false; return; }
+      location.href = next;
+    }).catch(function (e2) { err.textContent = "登录失败：" + (e2 && e2.message); err.hidden = false; });
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台账库存（只读）</title>
+<style>
+
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:16px;color:#222}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:#666;font-size:13px;margin-bottom:12px}
+input{width:100%;max-width:420px;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-radius:8px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid #e5e5e5;padding:8px 6px;text-align:left}
+th{color:#555}
+.num{text-align:right}
+.err{background:#fdf0f0;border:1px solid #f0c0c0;padding:10px 12px;border-radius:8px;color:#a33;margin-bottom:12px}
+.empty{color:#888;padding:20px 0}
+a{color:#06c}
+.tab{padding:9px 22px;font-size:15px;border:1px solid #ccc;border-radius:20px;background:#f4f4f4;margin:0 6px 12px 0;cursor:pointer}
+.tab.on{background:#3b82f6;color:#fff;border-color:#3b82f6}
+</style>
+</head>
+<body>
+
+<h1>台账库存</h1>
+<div class="sub">只读查看 · <a href="/api/export">导出 Excel</a> · <a href="/count">清点录入</a> · <a href="/inbound">单条入库</a> <span id="auth-line" style="float:right"></span></div>
+<div id="banner" class="err" hidden></div>
+<div>
+<button class="tab on" id="tab-stock" onclick="show('stock')">库存（0 种 · 合计 0 件）</button>
+<button class="tab" id="tab-mv" onclick="show('mv')">流水（0 条）</button>
+<button class="tab" id="tab-count" onclick="show('count')">清点（0 条 · 合计 0 件）</button>
+</div>
+<input id="q" placeholder="搜物料编码 / 库位 / 托盘号 / 日期" oninput="f()">
+<div id="view-stock">
+
+<table>
+<thead><tr><th>物料编码</th><th>库位</th><th>托盘号</th><th class="num">结存</th><th>更新时间</th></tr></thead>
+<tbody class="rows"></tbody>
+</table>
+</div>
+<div id="view-mv" style="display:none">
+
+<table>
+<thead><tr><th>类型</th><th>物料编码</th><th class="num">数量</th><th>库位</th><th>托盘号</th><th class="num">登记后结存</th><th>时间</th></tr></thead>
+<tbody class="rows"></tbody>
+</table>
+</div>
+<div id="view-count" style="display:none">
+
+<table>
+<thead><tr><th>物料编码</th><th>托盘号</th><th>型号</th><th>标签日期</th><th class="num">数量</th><th>时间</th></tr></thead>
+<tbody class="rows"></tbody>
+</table>
+</div>
+<div class="sub" style="margin-top:12px">只读页，不可修改；登记和修改请用标签录入 App 的台账管理。</div>
+
+<script src="/auth.js"></script>
+<script src="/ledger.js"></script>
+</body>
+</html>

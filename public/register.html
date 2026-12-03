@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>注册 · 标签采集</title>
+<style>
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:16px;color:#222;max-width:480px;margin-left:auto;margin-right:auto}
+h1{font-size:20px;margin:24px 0 4px}
+.sub{color:#666;font-size:13px;margin-bottom:12px}
+label{display:block;font-size:14px;color:#555;margin:14px 0 4px}
+input{width:100%;box-sizing:border-box;padding:13px 12px;font-size:16px;border:1px solid #ccc;border-radius:10px}
+button{width:100%;padding:15px;font-size:17px;font-weight:bold;color:#fff;background:#1B6EF3;border:0;border-radius:10px;margin-top:18px}
+.err{background:#fdf0f0;border:1px solid #f0c0c0;padding:10px 12px;border-radius:8px;color:#a33;margin-top:12px}
+.err[hidden]{display:none}
+a{color:#06c}
+.hint{color:#888;font-size:13px;margin-top:14px;text-align:center}
+</style>
+</head>
+<body>
+<h1>注册</h1>
+<div class="sub">标签采集 · 注册后直接登录；用户名 3-20 位（字母、数字、下划线），口令至少 6 位</div>
+<form id="register-form">
+<label>用户名</label>
+<input type="text" name="username" required autocomplete="username" placeholder="用户名，如 zhangsan" autofocus>
+<label>口令</label>
+<input type="password" name="password" required autocomplete="new-password" placeholder="至少 6 位">
+<label>再输一遍口令</label>
+<input type="password" name="password2" required autocomplete="new-password" placeholder="再输一遍口令">
+<button type="submit">注册并登录</button>
+</form>
+<div class="err" id="err" hidden></div>
+<div class="hint">已有账号？<a href="/login.html">去登录</a></div>
+<script>
+(function () {
+  var form = document.getElementById("register-form");
+  var err = document.getElementById("err");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    err.hidden = true;
+    var fd = new FormData(form);
+    var u = String(fd.get("username") || "").trim();
+    var p = String(fd.get("password") || "");
+    var p2 = String(fd.get("password2") || "");
+    if (p !== p2) { err.textContent = "两次口令不一致"; err.hidden = false; return; }
+    fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: u, password: p }),
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
+    .then(function (x) {
+      if (!x.j.ok) { err.textContent = x.j.error || "注册失败"; err.hidden = false; return; }
+      location.href = "/";
+    }).catch(function (e2) { err.textContent = "注册失败：" + (e2 && e2.message); err.hidden = false; });
+  });
+})();
+</script>
+</body>
+</html>

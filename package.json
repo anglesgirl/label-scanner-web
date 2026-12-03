@@ -1,0 +1,7 @@
+{
+  "name": "label-scanner-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "标签采集网页版（Vercel）：清点 + 单条入库，注册登录认证，扫码/OCR 识别沿用 App 逻辑",
+  "engines": { "node": ">=20" }
+}

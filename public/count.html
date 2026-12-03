@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>清点录入</title>
+<style>
+
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:16px;color:#222}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:#666;font-size:13px;margin-bottom:12px}
+label{display:block;font-size:14px;color:#555;margin:14px 0 4px}
+input{width:100%;box-sizing:border-box;padding:13px 12px;font-size:16px;border:1px solid #ccc;border-radius:10px}
+button{width:100%;padding:15px;font-size:17px;font-weight:bold;color:#fff;background:#1B6EF3;border:0;border-radius:10px;margin-top:18px}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.mini{width:auto;padding:13px 16px;font-size:15px;margin-top:0;white-space:nowrap}
+.tools{display:flex;gap:8px;margin:14px 0}
+.tool-btn{flex:1;padding:13px 8px;font-size:15px;margin-top:0}
+.ghost{background:#f4f4f4;color:#222;border:1px solid #ccc}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.overlay[hidden]{display:none}
+.scan-box{background:#fff;border-radius:12px;padding:16px;width:100%;max-width:480px;max-height:90vh;overflow:auto}
+.scan-box video{width:100%;max-height:36vh;object-fit:cover;border-radius:8px;background:#000}
+.scan-status{font-size:14px;color:#555;margin:10px 0}
+.scan-list{font-size:14px;max-height:140px;overflow:auto;margin-bottom:10px}
+.scan-list div{padding:4px 0;border-bottom:1px solid #eee}
+.ocr-live{font-size:13px;color:#666;background:#f7f7f7;border-radius:8px;padding:8px 10px;margin-bottom:10px;white-space:pre-wrap;word-break:break-all}
+.ocr-live:empty{display:none}
+.scan-dl{margin:10px 0;padding:14px;background:#eef4ff;border:1px solid #c8dcff;border-radius:10px}
+.scan-dl[hidden]{display:none}
+.scan-dl .dl-title{font-size:15px;font-weight:bold;margin-bottom:8px}
+.scan-dl .dl-bar{height:10px;background:#dbe7ff;border-radius:6px;overflow:hidden}
+.scan-dl .dl-fill{height:100%;width:0%;background:#1B6EF3;border-radius:6px;transition:width .2s}
+.scan-dl .dl-note{font-size:13px;color:#555;margin-top:8px}
+.scan-dl .dl-btns{display:flex;gap:8px;margin-top:10px}
+.scan-dl .dl-btns button{margin-top:0;padding:10px;font-size:15px}
+.cand{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 0;border-bottom:1px solid #eee;font-size:14px}
+.cand input[type=checkbox]{width:22px;height:22px;flex:none}
+.cand .tag{background:#e8f0fe;color:#1B6EF3;border-radius:6px;padding:2px 8px;font-size:13px}
+.cand .val{font-weight:bold;word-break:break-all}
+.cand .src{color:#888;font-size:13px}
+.cand select{font-size:15px;padding:8px;border:1px solid #ccc;border-radius:8px}
+.cand .note{color:#888;font-size:13px;width:100%}
+#ocr-preview{width:100%;max-width:480px;border-radius:8px;margin-top:10px}
+details{margin-top:10px;font-size:14px}
+pre{white-space:pre-wrap;word-break:break-all;background:#f7f7f7;padding:10px;border-radius:8px;font-size:13px}
+.del{width:auto;padding:6px 12px;font-size:13px;margin-top:0;background:#c0392b}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{border-bottom:1px solid #e5e5e5;padding:8px 6px;text-align:left}
+th{color:#555}
+.num{text-align:right}
+.ok{background:#eaf7ee;border:1px solid #bfe6c8;padding:10px 12px;border-radius:8px;color:#1B5E20;margin-bottom:12px}
+.err{background:#fdf0f0;border:1px solid #f0c0c0;padding:10px 12px;border-radius:8px;color:#a33;margin-bottom:12px}
+.empty{color:#888;padding:20px 0}
+a{color:#06c}
+h2{font-size:16px;margin:22px 0 4px}
+.hint{color:#888;font-size:13px;margin-top:14px}
+</style>
+</head>
+<body>
+
+<h1>清点录入</h1>
+<div class="sub"><a href="/">← 回台账查看</a> · <a href="/inbound">单条入库</a> · <a href="/api/export">导出 Excel</a> · 只记数，不动结存 <span id="auth-line" style="float:right"></span></div>
+<div id="banner" hidden></div>
+
+<form id="count-form">
+<label>托盘号</label>
+<div class="row"><input type="text" name="tray" required value="" placeholder="扫描或输入托盘号" autocomplete="off"><button type="button" class="mini" data-scan="扫托盘号">📷 扫码</button></div>
+<button type="button" id="btn-scan-label">📷 扫标签识别</button>
+<label>物料编码</label>
+<div class="row"><input type="text" name="material" required value="" placeholder="10 或 12 位物料编码" inputmode="numeric" autocomplete="off"><button type="button" class="mini" data-scan="扫物料编码">📷 扫码</button></div>
+<label>型号（可选）</label>
+<input type="text" name="model" value="" placeholder="型号，如 CTO-850HK" autocomplete="off">
+<label>标签日期</label>
+<input type="date" name="date" value="">
+<label>数量（手动输入）<input type="number" name="quantity" required min="1" step="1" inputmode="numeric" placeholder="填写清点数量"></label>
+<button type="submit">加入清点</button>
+</form>
+<div class="tools">
+<button type="button" class="tool-btn" id="btn-photo">📷 拍照识别</button>
+<button type="button" class="tool-btn" id="btn-gallery">🖼 从相册选图</button>
+</div>
+<input type="file" id="file-photo" accept="image/*" capture="environment" hidden>
+<input type="file" id="file-gallery" accept="image/*" hidden>
+<img id="ocr-preview" hidden alt="标签照片预览">
+<div id="ocr-status" class="hint"></div>
+<details id="ocr-raw" hidden><summary>原始识别文字</summary><pre id="ocr-text"></pre></details>
+<div id="cand-panel" hidden>
+<h2>识别候选（勾选多个，一次填入）</h2>
+<div id="cand-list"></div>
+<div class="tools"><button type="button" class="tool-btn" id="cand-apply">填入已选</button><button type="button" class="tool-btn ghost" id="cand-clear">清空候选</button></div>
+<div id="cand-msg" class="hint"></div>
+</div>
+<div class="hint">托盘固定后可连续加行：记完一笔会回到本页，托盘号保留。同一（托盘，物料，日期）重复记数会覆盖数量。数量永远手动输入，识别结果不会填数量。</div>
+<h2>最近清点</h2>
+<div class="empty" id="recent-empty">加载中…</div>
+<table>
+<thead><tr><th>物料编码</th><th>托盘号</th><th>型号</th><th>标签日期</th><th class="num">数量</th><th>时间</th><th></th></tr></thead>
+<tbody id="recent-body"></tbody>
+</table>
+<div id="scanner" class="overlay" hidden>
+<div class="scan-box">
+<div id="scan-title" style="font-size:17px;font-weight:bold;margin-bottom:10px">扫码</div>
+<video id="scan-video" playsinline muted autoplay></video>
+<div id="scan-download" class="scan-dl" hidden>
+<div class="dl-title">正在下载识别组件…</div>
+<div class="dl-bar"><div class="dl-fill" id="scan-dl-fill"></div></div>
+<div class="dl-note" id="scan-dl-note">首次使用需下载识别组件（约 30MB），下载完自动打开摄像头。</div>
+<div class="dl-btns" id="scan-dl-btns" hidden>
+<button type="button" id="scan-dl-retry">重试</button>
+<button type="button" id="scan-dl-skip" class="ghost">跳过，直接扫码</button>
+</div>
+</div>
+<div class="scan-status" id="scan-status"></div>
+<div id="scan-list" class="scan-list"></div>
+<div id="ocr-live" class="ocr-live"></div>
+<button type="button" id="scan-capture">📷 拍照解码</button>
+<button type="button" id="scan-torch" class="ghost">🔦 手电筒</button>
+<button type="button" id="scan-stop">停止扫码</button>
+</div>
+</div>
+
+<script src="/auth.js"></script>
+<script src="/shared.js"></script>
+<script src="/count.js"></script>
+</body>
+</html>
