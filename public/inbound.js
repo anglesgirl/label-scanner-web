@@ -22,15 +22,18 @@
   // 候选提取（normalizeMaterial / validDate / toInputDate / normalizeDateRaw /
   // extractOcrCandidates / classifyBarcode）复用 /count 的同一份逻辑，见本页前面
   // 的独立 <script> 块（全局函数），这里不重复定义。
-  // jsDelivr 国内被封，Tesseract 全套走自家镜像（anglesgirl/tessdata，
-  // 由 gh.anglesya.win 供）：主库 + worker + core + 语言数据，unpkg 只作备用。
+  // jsDelivr 国内被封，Tesseract 主库走自家镜像（anglesgirl/tessdata，
+  // 由 gh.anglesya.win 供），unpkg 只作备用；worker/core 改走同源本地
+  // public/tesseract/（2026-12-03：仓库手机上镜像经常打不开，importScripts
+  // 拉 worker.min.js 失败，3% 卡死），语言数据仍走镜像。
   var TESS_MIRROR = "https://gh.anglesya.win/anglesgirl/tessdata/raw/main/";
   var TESS_URLS = [
+    "/tesseract/tesseract.min.js",
     TESS_MIRROR + "tesseract.min.js",
     "https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js",
   ];
-  var TESS_WORKER = TESS_MIRROR + "worker.min.js";
-  var TESS_CORE = TESS_MIRROR + "core";
+  var TESS_WORKER = "/tesseract/worker.min.js";
+  var TESS_CORE = "/tesseract/core";
   var TESS_LANG = TESS_MIRROR + "4.0.0/";
   // OCR 共用一个 worker：语言数据（eng+chi_sim 约 30MB）只下载一次，
   // 直播每 2 秒一帧和拍照解码都复用它。

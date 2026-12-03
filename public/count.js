@@ -6,15 +6,18 @@
     "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js",
     "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",
   ];
-  // jsDelivr 国内被封，Tesseract 全套走自家镜像（anglesgirl/tessdata，
-  // 由 gh.anglesya.win 供）：主库 + worker + core + 语言数据，unpkg 只作备用。
+  // jsDelivr 国内被封，Tesseract 主库走自家镜像（anglesgirl/tessdata，
+  // 由 gh.anglesya.win 供），unpkg 只作备用；worker/core 改走同源本地
+  // public/tesseract/（2026-12-03：仓库手机上镜像经常打不开，importScripts
+  // 拉 worker.min.js 失败，3% 卡死），语言数据仍走镜像。
   var TESS_MIRROR = "https://gh.anglesya.win/anglesgirl/tessdata/raw/main/";
   var TESS_URLS = [
+    "/tesseract/tesseract.min.js",
     TESS_MIRROR + "tesseract.min.js",
     "https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js",
   ];
-  var TESS_WORKER = TESS_MIRROR + "worker.min.js";
-  var TESS_CORE = TESS_MIRROR + "core";
+  var TESS_WORKER = "/tesseract/worker.min.js";
+  var TESS_CORE = "/tesseract/core";
   var TESS_LANG = TESS_MIRROR + "4.0.0/";
 
   // OCR 共用一个 worker：语言数据（eng+chi_sim 约 30MB）只下载一次，
@@ -22,8 +25,9 @@
   // 之前 ocrStillBlob/runOcr 每次都新建 worker、重新下载语言数据，
   // 仓库弱网下第一帧就卡死，OCR 永远不出结果；而且旧代码引用的
   // TESS_LANG 从未定义（langPath 是 undefined），jsdelivr 镜像根本没用上。
-  // 2026-12-01：jsDelivr 国内被封，全套改走自家镜像 anglesgirl/tessdata
-  //（gh.anglesya.win），主库/worker/core/语言数据都在上面。
+  // 2026-12-01：jsDelivr 国内被封，主库/语言数据改走自家镜像 anglesgirl/tessdata
+  //（gh.anglesya.win）；2026-12-03：worker/core 改走同源本地 public/tesseract/，
+  // 仓库手机上镜像经常打不开，importScripts 拉 worker.min.js 失败会 3% 卡死。
   var sharedOcrWorker = null;
   var sharedOcrWorkerPromise = null;
   function getSharedOcrWorker(onProgress) {
@@ -31,7 +35,7 @@
     if (sharedOcrWorkerPromise) return sharedOcrWorkerPromise;
     sharedOcrWorkerPromise = loadWithFallback(TESS_URLS).then(function () {
       if (!window.Tesseract) throw new Error("识别库未正确加载");
-      // worker/core/langPath 全指自家镜像：Tesseract 默认从 jsDelivr 拉
+      // worker/core 走同源本地，langPath 走镜像：Tesseract 默认从 jsDelivr 拉
       // worker 与 core，国内被封会卡住，须显式覆盖。
       var opts = { langPath: TESS_LANG, workerPath: TESS_WORKER, corePath: TESS_CORE };
       if (onProgress) opts.logger = onProgress;
