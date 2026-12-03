@@ -1,8 +1,1 @@
-{
-  "regions": ["hnd1"],
-  "rewrites": [
-    { "source": "/count", "destination": "/count.html" },
-    { "source": "/inbound", "destination": "/inbound.html" },
-    { "source": "/export.xlsx", "destination": "/api/export" }
-  ]
-}
+{"regions":["hnd1"],"rewrites":[{"destination":"/count.html","source":"/count"},{"destination":"/inbound.html","source":"/inbound"},{"destination":"/api/export","source":"/export.xlsx"},{"destination":"/api/auth?action=:action","source":"/api/auth/:action"},{"destination":"/api/count?action=:action","source":"/api/count/:action"},{"destination":"/api/inbound?action=:action","source":"/api/inbound/:action"}]}

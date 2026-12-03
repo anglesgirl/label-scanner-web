@@ -50,8 +50,15 @@ function serveStatic(res, filePath) {
 }
 
 async function handleApi(req, res, url, pathname) {
-  // /api/auth/login → api/auth/login.js（pathname 是重写后的路径）
-  const rel = pathname.replace(/^\/api\//, "");
+  // 模拟 vercel.json 的 API 重写：/api/auth/:action → /api/auth?action=:action
+  // （/api/count/:action、/api/inbound/:action 同理；原查询参数保留并合并）。
+  let rel = pathname.replace(/^\/api\//, "");
+  const query = Object.fromEntries(url.searchParams.entries());
+  const m = rel.match(/^(auth|count|inbound)\/([a-z0-9_-]+)$/i);
+  if (m) {
+    if (!query.action) query.action = m[2];
+    rel = m[1];
+  }
   const file = path.join(API, ...rel.split("/")) + ".js";
   if (!fs.existsSync(file)) {
     res.statusCode = 404;
@@ -72,7 +79,7 @@ async function handleApi(req, res, url, pathname) {
     method: req.method,
     headers: req.headers,
     url: req.url,
-    query: Object.fromEntries(url.searchParams.entries()),
+    query,
     cookies: parseCookies(req.headers.cookie),
     body,
   };
