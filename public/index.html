@@ -3,59 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>台账库存（只读）</title>
+<title>标签扫码入库</title>
 <style>
-
-body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:16px;color:#222}
-h1{font-size:20px;margin:0 0 4px}
-.sub{color:#666;font-size:13px;margin-bottom:12px}
-input{width:100%;max-width:420px;padding:9px 10px;font-size:15px;border:1px solid #ccc;border-radius:8px;margin-bottom:12px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{border-bottom:1px solid #e5e5e5;padding:8px 6px;text-align:left}
-th{color:#555}
-.num{text-align:right}
-.err{background:#fdf0f0;border:1px solid #f0c0c0;padding:10px 12px;border-radius:8px;color:#a33;margin-bottom:12px}
-.empty{color:#888;padding:20px 0}
-a{color:#06c}
-.tab{padding:9px 22px;font-size:15px;border:1px solid #ccc;border-radius:20px;background:#f4f4f4;margin:0 6px 12px 0;cursor:pointer}
-.tab.on{background:#3b82f6;color:#fff;border-color:#3b82f6}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#F2F5FA;color:#14213D}
+.wrap{max-width:520px;margin:0 auto;padding:24px 20px 20px}
+h1{font-size:27px;font-weight:700;margin:0}
+.sub{color:#5A6B8C;font-size:14px;margin-top:5px}
+.authline{font-size:13px;color:#5A6B8C;margin-top:10px;text-align:right}
+.authline a{color:#1B6EF3}
+.section{background:#FFFFFF;border-radius:12px;padding:14px;margin-top:22px;box-shadow:0 1px 3px rgba(20,33,61,.08)}
+.section h2{font-size:15px;font-weight:700;margin:0 0 8px}
+.card{display:flex;flex-direction:column;justify-content:center;min-height:62px;border-radius:10px;padding:10px 14px;margin-top:8px;color:#FFFFFF;text-decoration:none;position:relative}
+.card:first-of-type{margin-top:0}
+.card .t{font-size:15px;font-weight:700;line-height:1.4}
+.card .d{font-size:12px;line-height:1.4;color:rgba(255,255,255,.88);margin-top:2px}
+.card.disabled{opacity:.45;cursor:default}
+.badge{position:absolute;top:8px;right:10px;background:rgba(255,255,255,.92);color:#5A6B8C;font-size:11px;padding:2px 8px;border-radius:10px;font-weight:400}
+.settings{display:block;width:100%;min-height:52px;border:none;border-radius:10px;margin-top:12px;background:#5A6B8C;color:#FFFFFF;font-size:14px;font-family:inherit;opacity:.45;cursor:default}
 </style>
 </head>
 <body>
+<div class="wrap">
+<h1>标签扫码入库</h1>
+<div class="sub">识别标签 · 按托盘入库 · 导出 WMS</div>
+<div class="authline" id="auth-line"></div>
 
-<h1>台账库存</h1>
-<div class="sub">只读查看 · <a href="/api/export">导出 Excel</a> · <a href="/count">清点录入</a> · <a href="/inbound">单条入库</a> <span id="auth-line" style="float:right"></span></div>
-<div id="banner" class="err" hidden></div>
-<div>
-<button class="tab on" id="tab-stock" onclick="show('stock')">库存（0 种 · 合计 0 件）</button>
-<button class="tab" id="tab-mv" onclick="show('mv')">流水（0 条）</button>
-<button class="tab" id="tab-count" onclick="show('count')">清点（0 条 · 合计 0 件）</button>
+<div class="section">
+<h2>采集与入库</h2>
+<a class="card" style="background:#1B5E20" href="/inbound">
+<span class="t">单条入库</span>
+<span class="d">一箱一码 · 单品标签 · 多条序列号</span>
+</a>
+<div class="card disabled" style="background:#6A1B9A">
+<span class="badge">待迁移</span>
+<span class="t">单箱入库</span>
+<span class="d">一箱多 SN · 集成码自动拆分</span>
 </div>
-<input id="q" placeholder="搜物料编码 / 库位 / 托盘号 / 日期" oninput="f()">
-<div id="view-stock">
+<div class="card disabled" style="background:#1B6EF3">
+<span class="badge">待迁移</span>
+<span class="t">批量清单入库</span>
+<span class="d">托盘 + 物料/日期 + 多页集成码清单</span>
+</div>
+<div class="card disabled" style="background:#E65100">
+<span class="badge">待迁移</span>
+<span class="t">集成码拆分</span>
+<span class="d">查看 SN 明细 · 生成独立条码</span>
+</div>
+<div class="card disabled" style="background:#6A1B9A">
+<span class="badge">待迁移</span>
+<span class="t">📷 拍单据</span>
+<span class="d">送货单/退货单拍照 · 编号跟单</span>
+</div>
+<div class="card disabled" style="background:#546E7A">
+<span class="badge">待迁移</span>
+<span class="t">📋 单据管理</span>
+<span class="d">查看/打开/删除全部单据</span>
+</div>
+<div class="card disabled" style="background:#1565C0">
+<span class="badge">待迁移</span>
+<span class="t">📥 导入 WMS 表</span>
+<span class="d">别人的导入表 · 改托盘号/库存地/日期 · 附加单据</span>
+</div>
+</div>
 
-<table>
-<thead><tr><th>物料编码</th><th>库位</th><th>托盘号</th><th class="num">结存</th><th>更新时间</th></tr></thead>
-<tbody class="rows"></tbody>
-</table>
+<div class="section">
+<h2>库存管理</h2>
+<div class="card disabled" style="background:#1565C0">
+<span class="badge">待迁移</span>
+<span class="t">托盘中心</span>
+<span class="d">多选托盘 · 批量导出 WMS</span>
 </div>
-<div id="view-mv" style="display:none">
+<a class="card" style="background:#546E7A" href="/ledger">
+<span class="t">台账管理</span>
+<span class="d">库存结存 · 出入库登记 · 出入流水</span>
+</a>
+<a class="card" style="background:#1B6EF3" href="/count">
+<span class="t">📋 清点</span>
+<span class="d">非 WMS 数量清点 · 按托盘/物料/日期记数</span>
+</a>
+<a class="card" style="background:#1565C0" href="/api/export">
+<span class="t">导出 Excel</span>
+<span class="d">库存 / 流水 / 清点三个表</span>
+</a>
+</div>
 
-<table>
-<thead><tr><th>类型</th><th>物料编码</th><th class="num">数量</th><th>库位</th><th>托盘号</th><th class="num">登记后结存</th><th>时间</th></tr></thead>
-<tbody class="rows"></tbody>
-</table>
+<button class="settings" disabled>设置 · 69 码反查 · 测试识别</button>
 </div>
-<div id="view-count" style="display:none">
-
-<table>
-<thead><tr><th>物料编码</th><th>托盘号</th><th>型号</th><th>标签日期</th><th class="num">数量</th><th>时间</th></tr></thead>
-<tbody class="rows"></tbody>
-</table>
-</div>
-<div class="sub" style="margin-top:12px">只读页，不可修改；登记和修改请用标签录入 App 的台账管理。</div>
 
 <script src="/auth.js"></script>
-<script src="/ledger.js"></script>
 </body>
 </html>
