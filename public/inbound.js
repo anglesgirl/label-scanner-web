@@ -125,7 +125,8 @@
   }
   function updateTrayGate() {
     var hasTray = trayInput.value.trim() !== "";
-    document.querySelectorAll("[data-scan-target], #btn-add-sn, #btn-save, #btn-lookup69").forEach(function (b) {
+    // 托盘号自己的扫码按钮不参与禁用，否则没填托盘就永远扫不了托盘号
+    document.querySelectorAll("[data-scan-target]:not([data-scan-target='tray']), #btn-add-sn, #btn-save, #btn-lookup69").forEach(function (b) {
       b.disabled = !hasTray;
     });
     if (!hasTray) setStatus("⚠️ 请先填写托盘号（必填），才能扫描入库");
