@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单箱入库</title>
+<style>
+
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:16px;color:#222}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:#666;font-size:13px;margin-bottom:12px}
+label{display:block;font-size:14px;color:#555;margin:14px 0 4px}
+input{width:100%;box-sizing:border-box;padding:13px 12px;font-size:16px;border:1px solid #ccc;border-radius:10px}
+button{width:100%;padding:15px;font-size:17px;font-weight:bold;color:#fff;background:#1B6EF3;border:0;border-radius:10px;margin-top:18px}
+button:disabled{background:#bbb}
+.row{display:flex;gap:8px}
+.row input{flex:1}
+.mini{width:auto;padding:13px 16px;font-size:15px;margin-top:0;white-space:nowrap}
+.tools{display:flex;gap:8px;margin:14px 0}
+.tool-btn{flex:1;padding:13px 8px;font-size:15px;margin-top:0}
+.ghost{background:#f4f4f4;color:#222;border:1px solid #ccc}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.overlay[hidden]{display:none}
+.scan-box{background:#fff;border-radius:12px;padding:16px;width:100%;max-width:480px;max-height:90vh;overflow:auto}
+.scan-box video{width:100%;max-height:36vh;object-fit:cover;border-radius:8px;background:#000}
+.scan-status{font-size:14px;color:#555;margin:10px 0}
+.scan-list{font-size:14px;max-height:140px;overflow:auto;margin-bottom:10px}
+.scan-list div{padding:4px 0;border-bottom:1px solid #eee}
+.sn-list{font-size:14px;margin:8px 0 4px}
+.sn-list .sn-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #eee}
+.sn-list .sn-row .v{flex:1;font-weight:bold;word-break:break-all}
+.sn-list .sn-row .v .ocr-tag{color:#b26a00;font-weight:normal;font-size:12px}
+.sn-list .sn-row button{width:auto;padding:4px 10px;font-size:13px;margin-top:0;background:#c0392b}
+.scan-dl{margin:10px 0;padding:14px;background:#eef4ff;border:1px solid #c8dcff;border-radius:10px}
+.scan-dl[hidden]{display:none}
+.scan-dl .dl-title{font-size:15px;font-weight:bold;margin-bottom:8px}
+.scan-dl .dl-bar{height:10px;background:#dbe7ff;border-radius:6px;overflow:hidden}
+.scan-dl .dl-fill{height:100%;width:0%;background:#1B6EF3;border-radius:6px;transition:width .2s}
+.scan-dl .dl-note{font-size:13px;color:#555;margin-top:8px}
+.scan-dl .dl-btns{display:flex;gap:8px;margin-top:10px}
+.scan-dl .dl-btns button{margin-top:0;padding:10px;font-size:15px}
+.ocr-live{font-size:13px;color:#666;background:#f7f7f7;border-radius:8px;padding:8px 10px;margin-bottom:10px;white-space:pre-wrap;word-break:break-all}
+.ocr-live:empty{display:none}
+.tray-stats{font-size:14px;color:#555;background:#f7f7f7;border-radius:8px;padding:8px 10px;margin-top:8px}
+.del{width:auto;padding:6px 12px;font-size:13px;margin-top:0;background:#c0392b}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{border-bottom:1px solid #e5e5e5;padding:8px 6px;text-align:left}
+th{color:#555}
+.num{text-align:right}
+.ok{background:#eaf7ee;border:1px solid #bfe6c8;padding:10px 12px;border-radius:8px;color:#1B5E20;margin-bottom:12px}
+.err{background:#fdf0f0;border:1px solid #f0c0c0;padding:10px 12px;border-radius:8px;color:#a33;margin-bottom:12px}
+.empty{color:#888;padding:20px 0}
+a{color:#06c}
+h2{font-size:16px;margin:22px 0 4px}
+.hint{color:#888;font-size:13px;margin-top:14px}
+.status{font-size:14px;color:#555;margin:10px 0;min-height:20px}
+</style>
+</head>
+<body>
+
+<h1>📦 单箱入库（一箱多 SN）</h1>
+<div class="sub"><a href="/ledger">← 回台账查看</a> · <a href="/inbound">单条入库</a> · <a href="/count">清点录入</a> · <a href="/api/export">导出 Excel</a> · 识别外箱标签 → 自动填物料/箱号/日期 + 全部序列号 → 保存（每 SN 一行） <span id="auth-line" style="float:right"></span></div>
+<div id="banner" hidden></div>
+
+<form id="box-form">
+<label>托盘号（必填，整批沿用，保存后不清空）</label>
+<div class="row"><input type="text" id="f-tray" name="tray" required value="" placeholder="扫描或输入托盘号" autocomplete="off"><button type="button" class="mini" data-scan-target="tray">📷 扫码</button></div>
+<div class="tray-stats" id="tray-stats">当前托盘已保存：—</div>
+<button type="button" id="btn-scan-label">📷 扫外箱标签识别（一次扫外箱标签，自动填物料 / 箱号 / 日期 / 全部序列号）</button>
+<label>物料编码（必填）</label>
+<div class="row"><input type="text" id="f-material" name="material" required value="" placeholder="10 或 12 位物料编码" inputmode="numeric" autocomplete="off"><button type="button" class="mini" data-scan-target="material">📷 扫码</button></div>
+<div id="ll-second-material" hidden>
+<label>二中心编码（印的 SAP，仅双码标签有）</label>
+<input type="text" id="f-second-material" name="secondMaterial" value="" placeholder="双码标签的印制 SAP" autocomplete="off">
+</div>
+<label>69 码（可选，69 开头的 13 位）</label>
+<div class="row"><input type="text" id="f-ean69" name="ean69" value="" placeholder="69 码，可扫码或手动输入" inputmode="numeric" autocomplete="off"><button type="button" class="mini" id="btn-lookup69">🔍 反查物料</button></div>
+<label>型号（可选）</label>
+<input type="text" id="f-model" name="model" value="" placeholder="型号，如 CPT-230" autocomplete="off">
+<label>箱号（必填）</label>
+<div class="row"><input type="text" id="f-box" name="box" required value="" placeholder="箱号，如 CA 开头的码" autocomplete="off"><button type="button" class="mini" data-scan-target="box">📷 扫码</button></div>
+<label>标签日期（可选）</label>
+<div class="row"><input type="date" id="f-date" name="date" value=""><button type="button" class="mini" data-scan-target="date">📷 扫码</button></div>
+<label>序列号（至少一个，每 SN 保存为一行；新扫一箱会替换本箱列表）</label>
+<div class="row"><input type="text" id="f-sn" placeholder="扫码或输入序列号，回车添加" autocomplete="off"><button type="button" class="mini" id="btn-add-sn">添加</button><button type="button" class="mini" data-scan-target="sn">📷 扫码</button></div>
+<div class="sn-list" id="sn-list"></div>
+<input type="hidden" id="f-sn-list" name="sn_list" value="">
+<div class="status" id="box-status"></div>
+<button type="submit" id="btn-save">✅ 保存整箱</button>
+<button type="button" id="btn-reset" class="ghost">清空本箱（托盘号保留）</button>
+</form>
+<div class="hint">托盘号填一次整批沿用（换托盘时手动改）；保存后只清空物料/箱号/日期/序列号，托盘号保留。数量 = 本箱序列号个数，WMS 校验数量与 SN 一致。同一序列号重复保存会覆盖（按 SN 去重）。单台机器的标签箱号就是序列号，会自动填上。</div>
+<h2>最近整箱</h2>
+<div class="empty" id="recent-empty">加载中…</div>
+<table>
+<thead><tr><th>箱号</th><th>物料编码</th><th>托盘号</th><th>标签日期</th><th class="num">SN 数</th><th>时间</th><th></th></tr></thead>
+<tbody id="recent-body"></tbody>
+</table>
+<div id="scanner" class="overlay" hidden>
+<div class="scan-box">
+<div id="scan-title" style="font-size:17px;font-weight:bold;margin-bottom:10px">扫码</div>
+<video id="scan-video" playsinline muted autoplay></video>
+<div id="scan-download" class="scan-dl" hidden>
+<div class="dl-title">正在下载识别组件…</div>
+<div class="dl-bar"><div class="dl-fill" id="scan-dl-fill"></div></div>
+<div class="dl-note" id="scan-dl-note">首次使用需下载识别组件（约 30MB），下载完自动打开摄像头。</div>
+<div class="dl-btns" id="scan-dl-btns" hidden>
+<button type="button" id="scan-dl-retry">重试</button>
+<button type="button" id="scan-dl-skip" class="ghost">跳过，直接扫码</button>
+</div>
+</div>
+<div class="scan-status" id="scan-status"></div>
+<div id="scan-list" class="scan-list"></div>
+<div id="ocr-live" class="ocr-live"></div>
+<button type="button" id="scan-torch" class="ghost">🔦 手电筒</button>
+<button type="button" id="scan-stop">停止扫码</button>
+</div>
+</div>
+
+<script src="/auth.js"></script>
+<script src="/shared.js"></script>
+<script src="/box-parser.js"></script>
+<script src="/box.js"></script>
+</body>
+</html>

@@ -28,6 +28,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 const REWRITES = [
   [/^\/count$/, "/count.html"],
   [/^\/inbound$/, "/inbound.html"],
+  [/^\/box$/, "/box.html"],
   [/^\/export\.xlsx$/, "/api/export"],
 ];
 
@@ -54,7 +55,7 @@ async function handleApi(req, res, url, pathname) {
   // （/api/count/:action、/api/inbound/:action 同理；原查询参数保留并合并）。
   let rel = pathname.replace(/^\/api\//, "");
   const query = Object.fromEntries(url.searchParams.entries());
-  const m = rel.match(/^(auth|count|inbound)\/([a-z0-9_-]+)$/i);
+  const m = rel.match(/^(auth|count|inbound|box)\/([a-z0-9_-]+)$/i);
   if (m) {
     if (!query.action) query.action = m[2];
     rel = m[1];
