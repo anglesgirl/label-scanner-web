@@ -413,10 +413,9 @@
             };
             addCandidates([confirmed]);
             var input = document.querySelector('input[name="' + c.field + '"]');
-            if (input) {
-              if (c.field === "tray") { if (!input.value) input.value = c.fill; }
-              else input.value = c.fill;
-            }
+            // 先确认的值为准：后到的候选（常是误读变体）不再覆盖已填的字段，
+            // 否则 "1A" 这类垃圾攒够 3 次会把已确认的正确型号顶掉。
+            if (input && !input.value) input.value = c.fill;
             maybeAutoStop();
           });
           renderOcrLive();
@@ -445,8 +444,17 @@
       return { field: parts[0], value: parts[1], hits: ocrLiveHits[key] };
     });
     if (!entries.length) { el.textContent = ""; return; }
-    entries.sort(function (a, b) { return b.hits - a.hits; });
-    el.textContent = "OCR 识别中：\n" + entries.map(function (e) {
+    // 只显示出现 ≥2 次的候选：1 次的多半是误读碎片，列出来全是噪音；
+    // 一个 ≥2 次的都没有时才全显示（说明 OCR 在跑但还不稳定）。
+    var shown = entries.filter(function (e) { return e.hits >= 2; });
+    if (!shown.length) shown = entries;
+    shown.sort(function (a, b) {
+      var ac = a.hits >= OCR_LIVE_THRESHOLD ? 1 : 0;
+      var bc = b.hits >= OCR_LIVE_THRESHOLD ? 1 : 0;
+      if (bc !== ac) return bc - ac;
+      return b.hits - a.hits;
+    });
+    el.textContent = "OCR 识别中：\n" + shown.slice(0, 8).map(function (e) {
       return (names[e.field] || e.field) + " " + e.value + "（" + e.hits + " 次" + (e.hits >= OCR_LIVE_THRESHOLD ? " ✓ 已确认" : "") + "）";
     }).join("\n");
   }
@@ -477,15 +485,13 @@
       if (!cands.length) { onDone(false, []); return; }
       if (!live) {
         // 拍照解码：候选一次进列表，推荐的立即自动填表。
+        // 先确认的值为准：已有值的字段不再被覆盖（条码扫到的优先）。
         addCandidates(cands);
         if (scanAutoFill) {
           cands.forEach(function (c) {
             if (!c.recommended || !c.field || !c.fill) return;
             var input = document.querySelector('input[name="' + c.field + '"]');
-            if (input) {
-              if (c.field === "tray") { if (!input.value) input.value = c.fill; }
-              else input.value = c.fill;
-            }
+            if (input && !input.value) input.value = c.fill;
           });
         }
       }

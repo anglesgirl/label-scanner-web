@@ -74,6 +74,54 @@ function extractOcrCandidates(text) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const today = todayYmd();
 
+  // ---- 日期提取（App 同款容错，见 LabelParser.normalizeDateCandidate） ----
+  // 数字间可有 OCR 空格（"2026-12-0 5"、"2 026-12-05"），分隔符含全角 －·．；
+  // 年份限 2000–2050（validDate 里已限）。先算好每行的日期，供下面两处用：
+  // ① 物料提取前把日期片段从行里挖掉，免得料号和日期粘成一串；
+  // ② 日期候选本身。
+  const D4 = "(\\d(?:\\s*\\d){3})"; // 4 位数字，数字间可有 OCR 空格
+  const D12 = "(\\d(?:\\s*\\d)?)"; // 1–2 位数字，数字间可有 OCR 空格
+  const SEP = "[-/. _－·．]";
+  const DATE_SEP = new RegExp(D4 + "\\s*" + SEP + "\\s*" + D12 + "\\s*" + SEP + "\\s*" + D12 + "(?!\\d)");
+  const DATE_CN = new RegExp(D4 + "\\s*年\\s*" + D12 + "\\s*月\\s*" + D12 + "\\s*日(?!\\d)");
+  const DATE_YM = new RegExp(D4 + "\\s*年\\s*" + D12 + "\\s*月");
+  const DATE_YM_SEP = new RegExp(D4 + "\\s*" + SEP + "\\s*" + D12 + "(?!\\s*\\d)(?!\\s*" + SEP + "\\s*\\d)");
+  const dig = (s) => String(s).replace(/\s+/g, "");
+  function extractDateFromLine(line) {
+    const labeled = /^(DATE|MFG|PD|生产日期|日期)\b/i.test(line) || /(DATE|MFG|生产日期)\s*[:：]/i.test(line);
+    const fixedLine = fixOcrDigits(line);
+    let ymd = null;
+    let span = null;
+    let m = fixedLine.match(DATE_SEP) || fixedLine.match(DATE_CN);
+    if (m) {
+      ymd = validDate(+dig(m[1]), +dig(m[2]), +dig(m[3]));
+      if (ymd) span = { start: m.index, len: m[0].length };
+    }
+    if (!ymd) {
+      m = fixedLine.match(DATE_YM) || fixedLine.match(DATE_YM_SEP);
+      if (m) {
+        ymd = validDate(+dig(m[1]), +dig(m[2]), 1);
+        if (ymd) span = { start: m.index, len: m[0].length };
+      }
+    }
+    if (!ymd) {
+      // 8 位连写（行内独立的 8 位数字，数字间可有 OCR 空格，如 "2026 08 29"）
+      const m8 = fixedLine.match(/(^|\D)(\d(?:\s*\d){7})(?!\d)/);
+      if (m8) {
+        const d8 = dig(m8[2]);
+        ymd = validDate(+d8.slice(0, 4), +d8.slice(4, 6), +d8.slice(6, 8));
+        if (ymd) span = { start: m8.index + (m8[1] ? m8[1].length : 0), len: m8[2].length };
+      }
+    }
+    return { ymd, labeled, span };
+  }
+  const dateByLine = lines.map(extractDateFromLine);
+  const blankedLines = lines.map((line, i) => {
+    const r = dateByLine[i];
+    if (!r.ymd || !r.span) return line;
+    return line.slice(0, r.span.start) + " ".repeat(r.span.len) + line.slice(r.span.start + r.span.len);
+  });
+
   // ---- 物料编码 ----
   const materials = []; // { value, std }
   let pendingSapLine = false;
@@ -101,16 +149,47 @@ function extractOcrCandidates(text) {
     const std = digits.length >= 11 && digits.endsWith("01");
     materials.push({ value: digits, std, note: note || "" });
   };
-  for (const line of lines) {
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li]; // 原行：订单号 / SAP 判断用
+    const scanLine = blankedLines[li]; // 日期已挖掉的行：料号扫描用
     if (line.includes("订单号")) { pendingSapLine = false; continue; }
-    const upper = line.toUpperCase();
     if (pendingSapLine) {
       pendingSapLine = false;
       const toks = line.split(/\s+/);
       if (toks.length === 1) { considerMaterialToken(toks[0], "SAP 行下一行"); continue; }
     }
     if (/^SAP[.\s:：]*$/i.test(line)) { pendingSapLine = true; continue; }
-    for (const tok of line.split(/\s+/)) considerMaterialToken(tok, "");
+    const toks = scanLine.split(/\s+/);
+    for (let ti = 0; ti < toks.length; ti++) {
+      const t = toks[ti].replace(/^[.,;:()\[\]"'“”‘’]+|[.,;:()\[\]"'“”‘’]+$/g, "");
+      if (!t) continue;
+      const fixed = fixOcrDigits(t);
+      // 连续的短数字碎片拼组：OCR 常把 10 位料号读成 "301 601 2005"，
+      // 单个 token 不够 10 位就认不出来。长 token（≥6 位）不参与拼组，
+      // 免得把同行两个独立数字（如 8 位订单号 + 料号）粘成错的。
+      if (/^\d+$/.test(fixed) && fixed.length <= 5) {
+        const frags = [fixed];
+        let tj = ti + 1;
+        while (tj < toks.length) {
+          const nf = fixOcrDigits(toks[tj].replace(/^[.,;:()\[\]"'“”‘’]+|[.,;:()\[\]"'“”‘’]+$/g, ""));
+          if (!/^\d+$/.test(nf) || nf.length > 5) break;
+          frags.push(nf);
+          tj++;
+        }
+        ti = tj - 1; // 拼过的 token 不再单独处理
+        if (frags.length === 1) { considerMaterialToken(t, ""); continue; }
+        let joined = frags.join("");
+        if (joined.length !== 10 && joined.length !== 12) {
+          // 13–14 位且尾部是 ≤3 位的小数字（多半是同行数量）：去掉尾部再试
+          if ((joined.length === 13 || joined.length === 14) && frags[frags.length - 1].length <= 3) {
+            joined = frags.slice(0, -1).join("");
+          }
+        }
+        if (joined.length === 10 || joined.length === 12) considerMaterialToken(joined, "OCR 数字间空格已合并");
+        continue;
+      }
+      considerMaterialToken(t, "");
+    }
   }
   // 同一物料的两种写法（10 位与补 01 后的 12 位）去重，并计出现次数：
   // 同一个值在 OCR 文本里出现多次（多处印刷、条码号与印字重复），越可能是真料号，
@@ -143,29 +222,9 @@ function extractOcrCandidates(text) {
     });
   });
 
-  // ---- 标签日期 ----
+  // ---- 标签日期（结果已在上面 dateByLine 里算好，这里只去重/排序/出候选） ----
   const dates = []; // { ymd, labeled }
-  const DATE_SEP = /(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})/;
-  const DATE_CN = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/;
-  const DATE_YM = /(\d{4})\s*年\s*(\d{1,2})\s*月/;
-  const DATE_YM_SEP = /(\d{4})\s*[-/.]\s*(\d{1,2})(?!\s*[-/.]\s*\d)/;
-  for (const line of lines) {
-    const labeled = /^(DATE|MFG|PD|生产日期|日期)\b/i.test(line) || /(DATE|MFG|生产日期)\s*[:：]/i.test(line);
-    const fixedLine = fixOcrDigits(line);
-    let ymd = null;
-    let m = fixedLine.match(DATE_SEP) || fixedLine.match(DATE_CN);
-    if (m) ymd = validDate(+m[1], +m[2], +m[3]);
-    if (!ymd) {
-      m = fixedLine.match(DATE_YM) || fixedLine.match(DATE_YM_SEP);
-      if (m) ymd = validDate(+m[1], +m[2], 1);
-    }
-    if (!ymd) {
-      // 8 位连写（行内独立的 8 位数字）
-      const m8 = fixedLine.match(/(^|\D)(\d{8})(?!\d)/);
-      if (m8) ymd = validDate(+m8[2].slice(0, 4), +m8[2].slice(4, 6), +m8[2].slice(6, 8));
-    }
-    if (ymd) dates.push({ ymd, labeled });
-  }
+  dateByLine.forEach((r) => { if (r.ymd) dates.push({ ymd: r.ymd, labeled: r.labeled }); });
   // 同一日期出现多次（多处印刷、年月日与 8 位连写重复），越可能是真生产日期，误读只出现一次。
   const dateCount = new Map();
   for (const d of dates) dateCount.set(d.ymd, (dateCount.get(d.ymd) || 0) + 1);
@@ -208,10 +267,14 @@ function extractOcrCandidates(text) {
     }
   }
   for (const line of lines) {
-    for (const tok of line.split(/\s+/)) {
-      const t = tok.replace(/^[.,;:()\[\]"'“”‘’]+|[.,;:()\[\]"'“”‘’]+$/g, "");
-      if (t.length < 2 || t.length > 40) continue;
-      if (!/^[A-Za-z0-9][A-Za-z0-9\-.]*$/.test(t)) continue;
+    const toks = line.split(/\s+/);
+    for (let ti = 0; ti < toks.length; ti++) {
+      const t = toks[ti].replace(/^[.,;:()\[\]"'“”‘’]+|[.,;:()\[\]"'“”‘’]+$/g, "");
+      if (!t) continue;
+      // "S/N:" 后面那个 token 是序列号，不是型号
+      if (/^(S\/N|SN|序列号)[:：]?$/i.test(t)) { ti++; continue; }
+      if (t.length < 3 || t.length > 40) continue; // 2 位的 "1A""G7" 多半是英文广告语的误读碎片
+      if (!/^[A-Za-z][A-Za-z0-9\-.]*$/.test(t)) continue; // 型号以字母开头（"300W" 是功率，不是型号）
       if (!/[A-Za-z]/.test(t) || !/\d/.test(t)) continue; // 型号须字母数字混排
       if (/^(TP|CA|PA)[A-Za-z0-9]+$/i.test(t)) continue; // 托盘/箱号不是型号
       if (/^(19|20)\d\d[A-Za-z]/.test(t)) continue; // 19xx/20xx 开头带字母：多半是日期误读
